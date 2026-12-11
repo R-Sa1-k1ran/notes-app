@@ -1,13 +1,23 @@
 const express = require("express")
 const router = express.Router()
 const Note = require('../models/Note')
+const {protect} = require("../middlewares/authMiddleware")
 
+// every route here requires the login
+router.use(protect)
 
+//whitelist the fields, input(fields) but store the selective fields
+const pickFields = (body)=>{
+    const selectiveBody = {}
+    for( const key of ["title", "body", "tag","isPinned"]){
+        if(body[key] !== undefined) selectiveBody[key] = body[key]
+    }
+    return selectiveBody
+}
 //post the document in the collection
 router.post('/', async (req,res)=>{
     try{
-        const {title,body,tag,isPinned} = req.body
-        const note = await Note.create({title,body,tag,isPinned})
+        const note = await Note.create({...pickFields(req.body), user: req.user._id})
         res.status(201).json({success:true, message:"note created", data:note})
     }catch (err){
         if(err.name === 'ValidationError'){
@@ -19,10 +29,11 @@ router.post('/', async (req,res)=>{
 })
 
 // get all notes means viewing the existing documents in the collection
+// get query below filters by req.user._id - Note.find({user: req.user._id})
 router.get('/', async (req,res)=>{
     try{
-        const notes = await Note.find().sort({createdAt: -1}).lean()
-        res.status(200).json({success:true, count: notes.length, data: notes})
+        const notes = await Note.find({user: req.user._id}).sort({ isPinned: -1, createdAt: -1}).lean()
+        res.status(200).json({count: notes.length, data: notes})
     }catch (err){
         res.status(500).json({success: false, message: err.message})
     }
@@ -31,7 +42,7 @@ router.get('/', async (req,res)=>{
 //get specific document using either using the Id or the list of documents under the tag
 router.get('/:id', async (req,res)=>{
     try{
-        const note = await Note.findById(req.params.id)
+        const note = await Note.findOne({_id: req.params.id, user:req.user._id}).lean()
         if(!note){
             return res.status(404).json({success:false, message: "note not found"})
         }
@@ -44,9 +55,8 @@ router.get('/:id', async (req,res)=>{
 //update route to update the specific document with the help of the key
 router.patch('/:id', async (req,res)=>{
     try{
-        const {title,body,tag,isPinned} = req.body
-        const note = await Note.findByIdAndUpdate(req.params.id,
-            {title,body,tag,isPinned},
+        const note = await Note.findOneAndUpdate({ _id: req.params.id,
+            user: req.user._id}, pickFields(req.body),
             {returnDocument:"after", runValidators: true} )
         if(!note){
             return res.status(404).json({success:false, message:"note not found"})
@@ -64,7 +74,7 @@ router.patch('/:id', async (req,res)=>{
 //deleting the specific document through it's id
 router.delete('/:id', async (req,res)=>{
     try{
-        const note= await Note.findByIdAndDelete(req.params.id)
+        const note= await Note.findOneAndDelete({_id: req.params.id, user:req.user._id})
         if(!note){
             return res.status(404).json({success:false, message: "note not found"})
         }

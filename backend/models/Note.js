@@ -1,12 +1,12 @@
 const mongoose = require('mongoose')
 
-const NoteSchema = new mongoose.Schema({
+const noteSchema = new mongoose.Schema({
     title:{
         type: String,
         required: [true, "title is required"],
         trim: true,
         minlength: [3, "minimum length of the title should be 3 charectors"],
-        maxlength: [15, "maximum title length should be 15 charectors"],
+        maxlength: [25, "maximum title length should be 15 charectors"],
         unique: true
     },
     body:{
@@ -19,27 +19,35 @@ const NoteSchema = new mongoose.Schema({
         enum: ['personal', 'work', 'study'],
         default: 'personal'
     },
-    ispinned:{
+    isPinned:{
         type: Boolean,
         default: false
     },
+    user:{
+        type:mongoose.Schema.Types.ObjectId,
+        ref:"User",
+        required: true
+    }
 },{timestamps: true})
 
 //summerization - easy access
-NoteSchema.methods.getSummary = function (){
+noteSchema.methods.getSummary = function (){
     return `[${this.tag.toUpperCase()}] ${this.title}`
 }
 
 // filteration - static methods
-NoteSchema.statics.findByTag = function(tag){
+noteSchema.statics.findByTag = function(tag){
     return this.find({tag})
 }
 
 //hook or middleware
-NoteSchema.pre('save', function(){
+noteSchema.pre('save', function(){
     this.tag = this.tag.toLowerCase()
 })
 
-const Note = mongoose.model('Note', NoteSchema)
+//compound index is used to filter the notes created by user
+noteSchema.index({user: 1, ispinned: -1, createdAt: -1})
+
+const Note = mongoose.model('Note', noteSchema)
 
 module.exports = Note

@@ -48,6 +48,19 @@ export default function NotesList (){
         }
     }
 
+    // togglepin
+    const handleTogglePin = useCallback(
+        async (note) =>{
+            try{
+                setActionError("")
+                await api.patch(`/notes/${note._id}`, {isPinned: !note.isPinned})
+                refetch()
+            }catch (err){
+                setActionError(err.response?.data?.message || "couldn't update pin")
+            }
+        },[refetch]
+    )
+
     // DELETE NOTE
     const handleDelete = useCallback(
         async (id) =>{
@@ -108,7 +121,7 @@ export default function NotesList (){
             <ul style={{padding:0}}>
                 {/* showing the cards that are matched with search and chosen tag*/}
                 {visibleNotes.map((note)=>(
-                    <NoteItem key={note._id} note={note} onEdit={handleEdit} onDelete={handleDelete}/>
+                    <NoteItem key={note._id} note={note} onEdit={handleEdit} onDelete={handleDelete} onTogglePin={handleTogglePin}/>
                 ))}
             </ul>
             {!loading && !error && visibleNotes.length ===0 && <p>No notes found.</p>}
