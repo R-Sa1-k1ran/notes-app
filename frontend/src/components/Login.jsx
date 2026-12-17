@@ -1,9 +1,15 @@
 import { useState } from "react";
-import api from "../api";
+import api, { errorMessage } from "../api";
 import "./login.css"
+import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext"
 
 // main function
-function Login({onLogin}){
+function Login(){
+// take the login and toast from useAuth instead as prop
+    const {login} = useAuth()
+    const toast = useToast()
+
     // veriable declaration - loading and error are common, data here - form and isRegister
     const [isRegister, setIsRegister] = useState(false)
     const [form, setForm] = useState({name:'', email:'',password:''})
@@ -34,10 +40,11 @@ function Login({onLogin}){
             
             // received response it stored in the res
             // send this response to parent(App.jsx)
-            onLogin(res.data.token, res.data.user)
+            login(res.data.token, res.data.user)
+            toast.success(`Welcome,${res.data.user.name}`)
 
         }catch (err){
-            setError( err.response?.data?.message || 'something went wrong') //?. - chaining
+            setError(errorMessage(err, "Login failed")) // shows the actual error
         }finally{
             setLoading(false)
         }

@@ -1,9 +1,11 @@
 // screen for single note - detail page
 
-import { useState } from "react"
 import {Link, useNavigate, useParams} from "react-router-dom"
-import api from "../api"
 import useFetch from "../hooks/useFetch"
+import { useToast } from "../context/ToastContext"
+// redux imports
+import { useDispatch } from "react-redux"
+import { removeNote } from "../store/notesSlice"
 
 export default function NoteDetailPage(){
     // useParams gives the object, not single value -> destructuring the object, that means -> take id from object {id}
@@ -14,8 +16,10 @@ export default function NoteDetailPage(){
     const navigate = useNavigate()
     // take the data property and store in the note
     const {data:note, loading, error} = useFetch(`/notes/${id}`)
-    //hold an error message for the delete action
-    const [actionError, setActionError] = useState("")
+    // take the useToast hook and assign to a vaiable
+    const toast = useToast()
+    // take the dispatch hook with a variable
+    const dispatch = useDispatch()
 
     //delete handler
     const handleDelete = async()=>{
@@ -23,10 +27,11 @@ export default function NoteDetailPage(){
         // [cancel ok] if cancel-false and ok-true, here ! means reverse
         if(!window.confirm("Delete this note?")) return;
         try{
-            await api.delete(`/notes/${id}`);
+            await dispatch(removeNote(id)).unwrap()
+            toast.success("Note deleted")
             navigate("/")
-        }catch (err){
-            setActionError(err.respond?.data?.message || "Could not delete note")
+        }catch (e){
+           toast.error(typeof e === "string"? e : "Couldn't delete note")
         }
     }
 
@@ -54,7 +59,6 @@ export default function NoteDetailPage(){
                 {/* converts the timestamp into a readable local date and time*/}
                 <small>Created {new Date(note.createdAt).toLocaleString()}</small>
             </p>
-            {actionError && <p style={{color: "crimson"}}>{actionError}</p>}
             <button onClick={handleDelete}>Delete</button>
         </div>
     )

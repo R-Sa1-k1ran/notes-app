@@ -2,8 +2,11 @@
 // without it, a logged in user - after typing the url /login he can see again login page, the page is to avoid that
 
 import {Navigate, Outlet, useLocation} from "react-router-dom"
+import { useAuth } from "../context/AuthContext"
 
-export default function GuestRoute({token}){
+export default function GuestRoute(){
+    //take token from useAuth, instead as a prop
+    const {token} = useAuth()
     // take where user want to go(end point -url)
     const location = useLocation()
     // if there is token don't show the login even after user manually enter the /login endpoint

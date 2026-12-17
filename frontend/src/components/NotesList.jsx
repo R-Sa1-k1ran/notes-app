@@ -1,35 +1,52 @@
-import { useState, useMemo, useCallback } from "react";
-import api from '../api'
-import useFetch from "../hooks/useFetch";
+import { useState, useEffect, useCallback } from "react";
 import NoteForm from '../components/NoteForm'
 import NoteItem from '../components/NoteItem'
+// context imports
+import { useToast } from "../context/ToastContext";
+// redux imports
+import { useDispatch, useSelector } from "react-redux";
+import { addNote, editNote, fetchNotes, removeNote } from "../store/notesSlice";
+import { setSearch, setTag } from "../store/filtersSlice";
+import { selectAllNotes, selectNotesError, selectNotesStatus,
+    selectSearch, selectTag, selectVisibleNotes
+ } from "../store/selectors";
+
+ // unwrap() throws the rejectWithValue payload, which is a string here
+ const msg = (e, fallback) => (typeof e === "string" ? e : e?.message || fallback)
+
 
 export default function NotesList (){
-    // take the object using the useFetch(address) 
-    // the object destructuring(object to data formation) into key and value pairs
-    // refetch - button to refresh the request again
-    const { data:notes, loading, error, refetch} = useFetch("/notes")
+    console.log("NotesList render") // just a checking
+    // take the diapatch with a variable
+    const dispatch = useDispatch()
+    // takes the toast hook as a variable
+    const toast = useToast()
+    // take six values from the store
+    const allNotes = useSelector(selectAllNotes);
+    const visibleNotes = useSelector(selectVisibleNotes);
+    const search = useSelector(selectSearch)
+    const status = useSelector(selectNotesStatus);
+    const error = useSelector(selectNotesError);
+    const tag = useSelector(selectTag);
 
     // editing the note or null means creating a new note
     const [editing, setEditing] = useState(null)
 
-    // error from creating, editing, and deleting
-    const [actionError, setActionError] = useState("")
+    // when component first appears, fetch the notes
+    useEffect(()=>{
+        dispatch(fetchNotes())
+    }, [dispatch])
 
-    // searching and selecting the tag
-    const [search, setSearch] = useState("")
-    const [tagFilter, setTagFilter] = useState("all")
-
+// Handlers
     // CREATE NOTE
     // here form is the data that user enters in the noteCreationForm
     const createNote = async (form)=>{
         try{
-            setActionError("")
-            await api.post("/notes", form)
-            refetch()
+            await dispatch(addNote(form)).unwrap() // it starts the api.Post
+            toast.success("Note created");
             return true
-        }catch (err){
-            setActionError(err.response?.data?.message || "couldn't create note")
+        }catch (e){
+            toast.error(msg(e,"couldn't create note"))
             return false
         }
     }
@@ -37,60 +54,40 @@ export default function NotesList (){
     // UPDATE NOTE
     const updateNote = async(form)=>{
         try{
-            setActionError("")
-            await api.patch(`/notes/${editing._id}`, form)
+            await dispatch(editNote({id:editing._id, changes: form})).unwrap()
+            toast.success("Note updated")
             setEditing(null)
-            refetch()
             return true
-        }catch (err){
-            setActionError(err.response?.data?.message || "couldn't update the note")
+        }catch (e){
+            toast.error(msg(e,"couldn't update the note"))
             return false
         }
     }
-
-    // togglepin
-    const handleTogglePin = useCallback(
-        async (note) =>{
-            try{
-                setActionError("")
-                await api.patch(`/notes/${note._id}`, {isPinned: !note.isPinned})
-                refetch()
-            }catch (err){
-                setActionError(err.response?.data?.message || "couldn't update pin")
-            }
-        },[refetch]
-    )
 
     // DELETE NOTE
     const handleDelete = useCallback(
         async (id) =>{
             try{
-                setActionError("")
-                await api.delete(`/notes/${id}`)
-                refetch()
-            }catch (err){
-                setActionError(err.response?.data?.message || "couldn't delete the note")
+                await dispatch(removeNote(id)).unwrap()
+                toast.success("Note deleted")
+            }catch (e){
+                toast.error(msg(e, "Couldn't delete note"))
             }
-        }, [refetch]
+        }, [dispatch, toast]
+    )
+
+    // togglepin
+    const handleTogglePin = useCallback(
+        async (note) =>{
+            try{
+                await dispatch(editNote({id:note._id, changes:{isPinned: !note.isPinned}})).unwrap()
+            }catch (e){
+                toast.error(msg(e,"couldn't update pin"))
+            }
+        },[dispatch, toast]
     )
 
     const handleEdit = useCallback((note)=> setEditing(note),[])
-
-    //FILTERING THE NOTES USING THE TAGS
-    // only recompute when notes, search or tagFilter change
-    const visibleNotes = useMemo(()=>{
-        if(!notes) return []
-        // take the searched item as q
-        const q = search.trim().toLowerCase()
-
-        return notes.filter((n)=>{
-            // tagFilter is the tag we selected in the dropdown
-            const matchesTag = tagFilter === 'all' || n.tag === tagFilter
-            // suppose i search milk - it checks = empty OR milk is in title OR milk is in body
-            const matchesSearch = !q || n.title.toLowerCase().includes(q) || (n.body || "").toLowerCase().includes(q)
-            return matchesTag && matchesSearch
-        })
-    }, [notes,search, tagFilter])
 
     //UI
     return (
@@ -106,25 +103,27 @@ export default function NotesList (){
             onSubmit = {editing? updateNote : createNote}
             onCancel = {()=> setEditing(null)}
             />
-            {actionError && <p style={{color:"crimson"}}>{actionError}</p>}
             <div style={{display:'flex', gap:8, marginBottom:12}}>
-                <input placeholder="search" value={search} onChange={(e)=> setSearch(e.target.value)} />
-                <select value={tagFilter} onChange={(e)=> setTagFilter(e.target.value)}>
+                <input placeholder="search" value={search} onChange={(e)=> dispatch(setSearch(e.target.value))} />
+                <select value={tag} onChange={(e)=> dispatch(setTag(e.target.value))}>
                     <option value="all">all</option>
                     <option value="work">work</option>
                     <option value="personal">personal</option>
                     <option value="study">study</option>
                 </select>
             </div>
-            {loading && <p>Loading...</p>}
-            {error && <p style={{color:"crimson"}}>{error}</p>}
+
+            {status === "loading" && allNotes.length === 0 && <p>Loading...</p>}
+
+            {status === "failed" && (<p style={{color:"crimson"}}>{error}<button onClick={()=> dispatch(fetchNotes())}>Retry</button></p>)}
+            
             <ul style={{padding:0}}>
                 {/* showing the cards that are matched with search and chosen tag*/}
                 {visibleNotes.map((note)=>(
                     <NoteItem key={note._id} note={note} onEdit={handleEdit} onDelete={handleDelete} onTogglePin={handleTogglePin}/>
                 ))}
             </ul>
-            {!loading && !error && visibleNotes.length ===0 && <p>No notes found.</p>}
+            {status === "succeeded" && visibleNotes.length === 0 && <p>No notes found.</p>}
         </div>
     )
 }
